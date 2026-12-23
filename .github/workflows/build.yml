@@ -18,13 +18,15 @@ jobs:
 
       - uses: subosito/flutter-action@v2
         with:
-          flutter-version: "3.27.4"
+          flutter-version: "3.24.5"
           channel: stable
 
       - name: Generate Android project and apply TV/Voice overrides
         run: |
           flutter create --org com.antigravity --project-name antigravity_live_app --platforms=android .
           cp -r native_overrides/android/* android/
+          sed -i 's/minSdk = flutter.minSdkVersion/minSdk = 23/g' android/app/build.gradle || true
+          sed -i 's/minSdkVersion flutter.minSdkVersion/minSdkVersion 23/g' android/app/build.gradle || true
           flutter pub get
           flutter build apk --release
 
@@ -41,7 +43,7 @@ jobs:
 
       - uses: subosito/flutter-action@v2
         with:
-          flutter-version: "3.27.4"
+          flutter-version: "3.24.5"
           channel: stable
 
       - name: Generate iOS project, add Voice permissions, and build unsigned IPA

@@ -1,5 +1,5 @@
 name: antigravity_live_app
-description: Antigravity Live native wrapper for iOS and Google TV with WebView + Native Voice & TTS bridge.
+description: Native Antigravity Live app for iOS and Google TV with WebView mini-apps and native Voice & TTS.
 publish_to: "none"
 version: 1.0.0+1
 
@@ -9,8 +9,10 @@ environment:
 dependencies:
   flutter:
     sdk: flutter
+  http: ^1.2.2
+  shared_preferences: ^2.3.3
   webview_flutter: ^4.9.0
-  flutter_tts: ^4.2.0
+  flutter_tts: ^4.0.2
   speech_to_text: ^7.0.0
   permission_handler: ^11.3.1
 
