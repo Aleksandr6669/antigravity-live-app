@@ -4,17 +4,20 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.graphics.Color
+import android.graphics.drawable.ColorDrawable
 import android.os.Build
+import android.os.Bundle
 import android.view.KeyEvent
 import io.flutter.embedding.android.FlutterActivity
+import io.flutter.embedding.android.FlutterActivityLaunchConfigs.BackgroundMode
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
 
 class MainActivity : FlutterActivity() {
     companion object {
         const val TV_CHANNEL = "com.antigravity.live/tv"
-        const val ACTION_BLUE_DOWN = "com.antigravity.live.BLUE_DOWN"
-        const val ACTION_BLUE_UP = "com.antigravity.live.BLUE_UP"
+        const val ACTION_BLUE_TOGGLE = "com.antigravity.live.BLUE_TOGGLE"
     }
 
     private var tvChannel: MethodChannel? = null
@@ -22,21 +25,33 @@ class MainActivity : FlutterActivity() {
 
     private val blueReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
-            when (intent?.action) {
-                ACTION_BLUE_DOWN -> tvChannel?.invokeMethod("blue_down", null)
-                ACTION_BLUE_UP -> tvChannel?.invokeMethod("blue_up", null)
+            if (intent?.action == ACTION_BLUE_TOGGLE) {
+                val fromBg = intent.getBooleanExtra("overlay_mode", false)
+                tvChannel?.invokeMethod("blue_toggle", fromBg)
             }
         }
+    }
+
+    override fun getBackgroundMode(): BackgroundMode = BackgroundMode.transparent
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        window.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
     }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         tvChannel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, TV_CHANNEL)
-        if (!blueReceiverRegistered) {
-            val filter = IntentFilter().apply {
-                addAction(ACTION_BLUE_DOWN)
-                addAction(ACTION_BLUE_UP)
+        tvChannel?.setMethodCallHandler { call, result ->
+            if (call.method == "minimize") {
+                moveTaskToBack(true)
+                result.success(null)
+            } else {
+                result.notImplemented()
             }
+        }
+        if (!blueReceiverRegistered) {
+            val filter = IntentFilter(ACTION_BLUE_TOGGLE)
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                 registerReceiver(blueReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
             } else {
@@ -44,16 +59,18 @@ class MainActivity : FlutterActivity() {
             }
             blueReceiverRegistered = true
         }
-        if (intent?.getBooleanExtra("blue_ptt", false) == true) {
-            tvChannel?.invokeMethod("blue_down", null)
+        if (intent?.getBooleanExtra("blue_toggle", false) == true) {
+            val fromBg = intent.getBooleanExtra("overlay_mode", false)
+            tvChannel?.invokeMethod("blue_toggle", fromBg)
         }
     }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        if (intent.getBooleanExtra("blue_ptt", false)) {
-            tvChannel?.invokeMethod("blue_down", null)
+        if (intent.getBooleanExtra("blue_toggle", false)) {
+            val fromBg = intent.getBooleanExtra("overlay_mode", false)
+            tvChannel?.invokeMethod("blue_toggle", fromBg)
         }
     }
 
@@ -68,12 +85,7 @@ class MainActivity : FlutterActivity() {
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         if (event.keyCode == KeyEvent.KEYCODE_PROG_BLUE) {
             if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
-                tvChannel?.invokeMethod("blue_down", null)
-                return true
-            }
-            if (event.action == KeyEvent.ACTION_UP) {
-                tvChannel?.invokeMethod("blue_up", null)
-                return true
+                tvChannel?.invokeMethod("blue_toggle", false)
             }
             return true
         }
