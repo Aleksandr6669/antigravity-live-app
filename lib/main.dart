@@ -458,12 +458,6 @@ class _NativeChatScreenState extends State<NativeChatScreen> with WidgetsBinding
         if (t.isEmpty || _isSpeaking) return;
         setState(() => _draftSpeech = t);
         _scrollDown();
-        _silenceTimer?.cancel();
-        _silenceTimer = Timer(Duration(milliseconds: res.finalResult ? 800 : 1300), () {
-          final toSend = _draftSpeech.trim();
-          setState(() => _draftSpeech = '');
-          if (toSend.isNotEmpty) _sendPrompt(toSend);
-        });
       },
     );
   }
@@ -1291,10 +1285,19 @@ class _NativeChatScreenState extends State<NativeChatScreen> with WidgetsBinding
                 ),
                 Expanded(
                   child: GestureDetector(
-                    onTap: () {
-                      setState(() => _liveMode = !_liveMode);
-                      if (_liveMode) _startListening();
-                      else _stopListening();
+                    onTap: () async {
+                      if (!_liveMode) {
+                        setState(() => _liveMode = true);
+                        await _startListening();
+                      } else {
+                        await _stopListening();
+                        final toSend = _draftSpeech.trim();
+                        setState(() {
+                          _liveMode = false;
+                          _draftSpeech = '';
+                        });
+                        if (toSend.isNotEmpty) _sendPrompt(toSend);
+                      }
                     },
                     child: Center(
                       child: Text(
@@ -1309,10 +1312,19 @@ class _NativeChatScreenState extends State<NativeChatScreen> with WidgetsBinding
                     _isListening ? Icons.mic : Icons.mic_none,
                     color: _liveMode ? const Color(0xFF7BE0FF) : Colors.white,
                   ),
-                  onPressed: () {
-                    setState(() => _liveMode = !_liveMode);
-                    if (_liveMode) _startListening();
-                    else _stopListening();
+                  onPressed: () async {
+                    if (!_liveMode) {
+                      setState(() => _liveMode = true);
+                      await _startListening();
+                    } else {
+                      await _stopListening();
+                      final toSend = _draftSpeech.trim();
+                      setState(() {
+                        _liveMode = false;
+                        _draftSpeech = '';
+                      });
+                      if (toSend.isNotEmpty) _sendPrompt(toSend);
+                    }
                   },
                 ),
                 IconButton(
