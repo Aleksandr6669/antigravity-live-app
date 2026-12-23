@@ -1,0 +1,64 @@
+name: Build Android APK and iOS IPA
+
+on:
+  push:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+jobs:
+  build-android:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: "3.27.4"
+          channel: stable
+
+      - name: Generate Android project and apply TV/Voice overrides
+        run: |
+          flutter create --org com.antigravity --project-name antigravity_live_app --platforms=android .
+          cp -r native_overrides/android/* android/
+          flutter pub get
+          flutter build apk --release
+
+      - name: Upload Android APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: antigravity-live-tv-apk
+          path: build/app/outputs/flutter-apk/app-release.apk
+
+  build-ios:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: "3.27.4"
+          channel: stable
+
+      - name: Generate iOS project, add Voice permissions, and build unsigned IPA
+        run: |
+          flutter create --org com.antigravity --project-name antigravity_live_app --platforms=ios .
+          /usr/libexec/PlistBuddy -c "Add :NSMicrophoneUsageDescription string 'Antigravity Live uses the microphone for voice chat.'" ios/Runner/Info.plist || \
+            /usr/libexec/PlistBuddy -c "Set :NSMicrophoneUsageDescription 'Antigravity Live uses the microphone for voice chat.'" ios/Runner/Info.plist
+          /usr/libexec/PlistBuddy -c "Add :NSSpeechRecognitionUsageDescription string 'Antigravity Live uses speech recognition for voice commands.'" ios/Runner/Info.plist || \
+            /usr/libexec/PlistBuddy -c "Set :NSSpeechRecognitionUsageDescription 'Antigravity Live uses speech recognition for voice commands.'" ios/Runner/Info.plist
+          flutter pub get
+          flutter build ios --release --no-codesign
+          mkdir -p Payload
+          cp -r build/ios/iphoneos/Runner.app Payload/
+          zip -r antigravity-live-ios.ipa Payload
+
+      - name: Upload iOS IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: antigravity-live-ios-ipa
+          path: antigravity-live-ios.ipa
