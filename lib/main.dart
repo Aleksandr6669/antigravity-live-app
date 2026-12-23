@@ -9,7 +9,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:speech_to_text/speech_to_text.dart' as stt;
 import 'package:webview_flutter/webview_flutter.dart';
 
-const String kBaseUrl = 'https://dietpi-1.tailbd60f4.ts.net';
+String kBaseUrl = 'https://dietpi-1.tailbd60f4.ts.net';
+const String kLanFallbackUrl = 'http://192.168.31.78:8765';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
@@ -174,13 +175,14 @@ class _NativeChatScreenState extends State<NativeChatScreen> with WidgetsBinding
   String _currentModel = 'Gemini Hydrogen (Medium)';
   String _modelShort = 'Hydrogen Medium';
   String _lang = 'ru-RU';
-  bool _autoTts = true;
+  bool _autoTts = false;
 
   bool _speechReady = false;
   bool _liveMode = false;
   bool _isListening = false;
   bool _isSpeaking = false;
   bool _overlayMode = false;
+  bool _searchOpen = false;
   int _activeRequests = 0;
   DateTime? _lastBackAt;
 
@@ -241,15 +243,29 @@ class _NativeChatScreenState extends State<NativeChatScreen> with WidgetsBinding
     }
   }
 
+  Future<void> _resolveBaseUrl() async {
+    final candidates = [kBaseUrl, kLanFallbackUrl];
+    for (final base in candidates) {
+      try {
+        final r = await http.get(Uri.parse('$base/api/version')).timeout(const Duration(milliseconds: 2500));
+        if (r.statusCode == 200) {
+          kBaseUrl = base;
+          return;
+        }
+      } catch (_) {}
+    }
+  }
+
   Future<void> _initPrefsAndLoad() async {
     final prefs = await SharedPreferences.getInstance();
     setState(() {
       _conversationId = prefs.getString('agy_conv_id') ?? '';
       _currentModel = prefs.getString('agy_model') ?? 'Gemini Hydrogen (Medium)';
       _lang = prefs.getString('agy_lang') ?? 'ru-RU';
-      _autoTts = prefs.getBool('agy_tts') ?? true;
+      _autoTts = prefs.getBool('agy_tts') ?? false;
       _modelShort = _findShortName(_currentModel);
     });
+    await _resolveBaseUrl();
     _connectSync();
     _loadChats();
     _loadApps();
@@ -469,6 +485,20 @@ class _NativeChatScreenState extends State<NativeChatScreen> with WidgetsBinding
         if (t.isEmpty || _isSpeaking) return;
         setState(() => _draftSpeech = t);
         _scrollDown();
+        _silenceTimer?.cancel();
+        _silenceTimer = Timer(const Duration(milliseconds: 2000), () async {
+          final toSend = _draftSpeech.trim();
+          if (toSend.isEmpty) return;
+          setState(() => _draftSpeech = '');
+          if (_liveMode) {
+            try { await _speech.stop(); } catch (_) {}
+            if (mounted) setState(() => _isListening = false);
+            Future.delayed(const Duration(milliseconds: 220), () {
+              if (_liveMode && !_isListening && !_isSpeaking && mounted) _startListening();
+            });
+          }
+          _sendPrompt(toSend);
+        });
       },
     );
   }
@@ -1064,6 +1094,65 @@ class _NativeChatScreenState extends State<NativeChatScreen> with WidgetsBinding
     );
   }
 
+  Future<void> _showDrawerItemMenu({
+    required String title,
+    required Future<void> Function(String newTitle) onRename,
+    required Future<void> Function() onDelete,
+  }) async {
+    final action = await showModalBottomSheet<String>(
+      context: context,
+      backgroundColor: const Color(0xFF15171E),
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (ctx) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 12),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+                child: Text(title, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Color(0xFF8E94A0), fontSize: 13)),
+              ),
+              ListTile(
+                leading: const Icon(Icons.edit_outlined, color: Colors.white),
+                title: const Text('Переименовать'),
+                onTap: () => Navigator.pop(ctx, 'rename'),
+              ),
+              ListTile(
+                leading: const Icon(Icons.delete_outline, color: Color(0xFFFF7B7B)),
+                title: const Text('Удалить', style: TextStyle(color: Color(0xFFFF7B7B))),
+                onTap: () => Navigator.pop(ctx, 'delete'),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    if (action == 'delete') {
+      await onDelete();
+    } else if (action == 'rename' && mounted) {
+      final ctrl = TextEditingController(text: title);
+      final next = await showDialog<String>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          backgroundColor: const Color(0xFF15171E),
+          title: const Text('Переименовать'),
+          content: TextField(controller: ctrl, autofocus: true),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Отмена')),
+            TextButton(onPressed: () => Navigator.pop(ctx, ctrl.text.trim()), child: const Text('Сохранить')),
+          ],
+        ),
+      );
+      if (next != null && next.isNotEmpty) {
+        await onRename(next);
+      }
+    }
+  }
+
   Widget _buildDrawer() {
     final q = _searchCtrl.text.trim().toLowerCase();
     final filteredChats = q.isEmpty
@@ -1082,22 +1171,49 @@ class _NativeChatScreenState extends State<NativeChatScreen> with WidgetsBinding
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  const Text('Antigravity', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w500)),
-                  IconButton(icon: const Icon(Icons.close), onPressed: () => Navigator.pop(context)),
+                  const Text('Antigravity', style: TextStyle(fontSize: 22, fontWeight: FontWeight.w500)),
+                  Container(
+                    height: 38,
+                    decoration: BoxDecoration(
+                      color: const Color(0xFF14151A),
+                      borderRadius: BorderRadius.circular(999),
+                      border: Border.all(color: const Color(0x1AFFFFFF)),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        IconButton(
+                          icon: Icon(_searchOpen ? Icons.search_off : Icons.search, size: 19),
+                          onPressed: () => setState(() {
+                            _searchOpen = !_searchOpen;
+                            if (!_searchOpen) _searchCtrl.clear();
+                          }),
+                        ),
+                        IconButton(
+                          icon: const Icon(Icons.close, size: 19),
+                          onPressed: () => Navigator.pop(context),
+                        ),
+                      ],
+                    ),
+                  ),
                 ],
               ),
-              TextField(
-                controller: _searchCtrl,
-                onChanged: (_) => setState(() {}),
-                decoration: InputDecoration(
-                  hintText: 'Поиск…',
-                  filled: true,
-                  fillColor: const Color(0xFF14151A),
-                  contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: BorderSide.none),
+              if (_searchOpen) ...[
+                const SizedBox(height: 10),
+                TextField(
+                  controller: _searchCtrl,
+                  autofocus: true,
+                  onChanged: (_) => setState(() {}),
+                  decoration: InputDecoration(
+                    hintText: 'Поиск по чатам…',
+                    filled: true,
+                    fillColor: const Color(0xFF14151A),
+                    contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: BorderSide.none),
+                  ),
                 ),
-              ),
-              const SizedBox(height: 10),
+              ],
+              const SizedBox(height: 12),
               const Text('Приложения', style: TextStyle(fontSize: 12.5, color: Color(0xFF8E94A0))),
               const SizedBox(height: 4),
               ..._apps.map((app) => ListTile(
@@ -1105,9 +1221,17 @@ class _NativeChatScreenState extends State<NativeChatScreen> with WidgetsBinding
                     contentPadding: const EdgeInsets.symmetric(horizontal: 8),
                     leading: const Icon(Icons.apps, color: Color(0xFF7BE0FF), size: 18),
                     title: Text((app['title'] ?? app['slug']).toString(), overflow: TextOverflow.ellipsis),
-                    trailing: IconButton(
-                      icon: const Icon(Icons.close, size: 16, color: Color(0xFF8E94A0)),
-                      onPressed: () async {
+                    onLongPress: () => _showDrawerItemMenu(
+                      title: (app['title'] ?? app['slug']).toString(),
+                      onRename: (next) async {
+                        await http.post(
+                          Uri.parse('$kBaseUrl/api/apps/rename'),
+                          headers: {'Content-Type': 'application/json'},
+                          body: jsonEncode({'slug': app['slug'], 'title': next}),
+                        );
+                        _loadApps();
+                      },
+                      onDelete: () async {
                         await http.post(
                           Uri.parse('$kBaseUrl/api/apps/delete'),
                           headers: {'Content-Type': 'application/json'},
@@ -1141,9 +1265,17 @@ class _NativeChatScreenState extends State<NativeChatScreen> with WidgetsBinding
                       selectedTileColor: const Color(0xFF1A1B20),
                       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
                       title: Text((c['title'] ?? '').toString(), maxLines: 1, overflow: TextOverflow.ellipsis),
-                      trailing: IconButton(
-                        icon: const Icon(Icons.close, size: 16, color: Color(0xFF8E94A0)),
-                        onPressed: () async {
+                      onLongPress: () => _showDrawerItemMenu(
+                        title: (c['title'] ?? '').toString(),
+                        onRename: (next) async {
+                          await http.post(
+                            Uri.parse('$kBaseUrl/api/conversations/${c['id']}/rename'),
+                            headers: {'Content-Type': 'application/json'},
+                            body: jsonEncode({'title': next}),
+                          );
+                          _loadChats();
+                        },
+                        onDelete: () async {
                           await http.post(Uri.parse('$kBaseUrl/api/conversations/${c['id']}/delete'));
                           _loadChats();
                           if (c['id'] == _conversationId) {
@@ -1391,79 +1523,88 @@ class _NativeChatScreenState extends State<NativeChatScreen> with WidgetsBinding
                 ],
               ),
             ),
-          AnimatedBuilder(
-            animation: _glowAnim,
-            builder: (_, child) {
-              final glowAlpha = _isListening || _isSpeaking ? 0.35 + 0.25 * _glowAnim.value : 0.14;
-              return Container(
-                height: 54,
-                constraints: const BoxConstraints(maxWidth: 440),
-                padding: const EdgeInsets.symmetric(horizontal: 10),
-                decoration: BoxDecoration(
-                  color: const Color(0xFA14151A),
-                  borderRadius: BorderRadius.circular(999),
-                  border: Border.all(color: Color.fromRGBO(123, 224, 255, glowAlpha + 0.1)),
-                  boxShadow: [
-                    BoxShadow(
-                      color: Color.fromRGBO(79, 156, 255, glowAlpha),
-                      blurRadius: _isListening || _isSpeaking ? 26 : 14,
-                      spreadRadius: 1,
-                    ),
-                  ],
-                ),
-                child: child,
-              );
-            },
-            child: Row(
+          RepaintBoundary(
+            child: Stack(
+              alignment: Alignment.bottomCenter,
               children: [
-                const SizedBox(width: 6),
-                Expanded(
-                  child: GestureDetector(
-                    onTap: () async {
-                      if (!_liveMode) {
-                        setState(() => _liveMode = true);
-                        await _startListening();
-                      } else {
-                        await _stopListening();
-                        final toSend = _draftSpeech.trim();
-                        setState(() {
-                          _liveMode = false;
-                          _draftSpeech = '';
-                        });
-                        if (toSend.isNotEmpty) _sendPrompt(toSend);
-                      }
-                    },
-                    child: Center(
-                      child: Text(
-                        statusLabel,
-                        style: const TextStyle(fontSize: 14.5, color: Color(0xD2DCEEFF)),
+                IgnorePointer(
+                  child: AnimatedBuilder(
+                    animation: _glowAnim,
+                    builder: (_, __) => CustomPaint(
+                      size: const Size(double.infinity, 130),
+                      painter: _AuraPainter(
+                        pulse: _glowAnim.value,
+                        active: _isListening || _isSpeaking || _activeRequests > 0,
                       ),
                     ),
                   ),
                 ),
-                IconButton(
-                  icon: Icon(
-                    _isListening ? Icons.mic : Icons.mic_none,
-                    color: _liveMode ? const Color(0xFF7BE0FF) : Colors.white,
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 10),
+                  child: AnimatedBuilder(
+                    animation: _glowAnim,
+                    builder: (_, child) {
+                      final glowAlpha = _isListening || _isSpeaking ? 0.42 + 0.25 * _glowAnim.value : 0.18;
+                      return Container(
+                        height: 56,
+                        constraints: const BoxConstraints(maxWidth: 440),
+                        padding: const EdgeInsets.symmetric(horizontal: 8),
+                        decoration: BoxDecoration(
+                          color: const Color(0xEB0E1119),
+                          borderRadius: BorderRadius.circular(999),
+                          border: Border.all(color: Color.fromRGBO(123, 224, 255, glowAlpha + 0.15)),
+                          boxShadow: [
+                            BoxShadow(
+                              color: Color.fromRGBO(79, 156, 255, glowAlpha * 0.65),
+                              blurRadius: _isListening || _isSpeaking ? 26 : 14,
+                              spreadRadius: 1,
+                            ),
+                          ],
+                        ),
+                        child: child,
+                      );
+                    },
+                    child: Row(
+                      children: [
+                        IconButton(
+                          icon: const Icon(Icons.add, size: 22),
+                          onPressed: _openTextPromptDialog,
+                        ),
+                        Expanded(
+                          child: GestureDetector(
+                            onTap: _toggleLiveMic,
+                            child: Center(
+                              child: Text(
+                                statusLabel,
+                                style: const TextStyle(fontSize: 14.5, color: Color(0xD2DCEEFF)),
+                              ),
+                            ),
+                          ),
+                        ),
+                        Container(
+                          width: 38,
+                          height: 38,
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            color: _liveMode ? const Color(0x4D4F9CFF) : const Color(0x1FFFFFFF),
+                          ),
+                          child: IconButton(
+                            padding: EdgeInsets.zero,
+                            icon: Icon(
+                              _isListening ? Icons.mic : Icons.mic_none,
+                              size: 20,
+                              color: _liveMode ? const Color(0xFF7BE0FF) : Colors.white,
+                            ),
+                            onPressed: _toggleLiveMic,
+                          ),
+                        ),
+                        IconButton(
+                          icon: const Icon(Icons.close, size: 20),
+                          onPressed: _stopCurrentOrTts,
+                        ),
+                      ],
+                    ),
                   ),
-                  onPressed: () async {
-                    if (!_liveMode) {
-                      setState(() => _liveMode = true);
-                      await _startListening();
-                    } else {
-                      await _stopListening();
-                      final toSend = _draftSpeech.trim();
-                      setState(() {
-                        _liveMode = false;
-                        _draftSpeech = '';
-                      });
-                      if (toSend.isNotEmpty) _sendPrompt(toSend);
-                    }
-                  },
-                ),
-                IconButton(
-                  icon: const Icon(Icons.close, size: 20),
-                  onPressed: _stopCurrentOrTts,
                 ),
               ],
             ),
@@ -1472,6 +1613,95 @@ class _NativeChatScreenState extends State<NativeChatScreen> with WidgetsBinding
       ),
     );
   }
+  Future<void> _toggleLiveMic() async {
+    if (!_liveMode) {
+      setState(() => _liveMode = true);
+      await _startListening();
+    } else {
+      await _stopListening();
+      final toSend = _draftSpeech.trim();
+      setState(() {
+        _liveMode = false;
+        _draftSpeech = '';
+      });
+      if (toSend.isNotEmpty) _sendPrompt(toSend);
+    }
+  }
+
+  Future<void> _openTextPromptDialog() async {
+    _textInputCtrl.clear();
+    final txt = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: const Color(0xFF15171E),
+        title: const Text('Сообщение или ссылка'),
+        content: TextField(
+          controller: _textInputCtrl,
+          autofocus: true,
+          maxLines: 3,
+          decoration: const InputDecoration(hintText: 'Введите текст или вставьте ссылку…'),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Отмена')),
+          TextButton(onPressed: () => Navigator.pop(ctx, _textInputCtrl.text.trim()), child: const Text('Отправить')),
+        ],
+      ),
+    );
+    if (txt != null && txt.isNotEmpty) {
+      _sendPrompt(txt);
+    }
+  }
+}
+
+class _AuraPainter extends CustomPainter {
+  final double pulse;
+  final bool active;
+  _AuraPainter({required this.pulse, required this.active});
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final w = size.width;
+    final h = size.height;
+    final intensity = active ? (0.78 + 0.22 * pulse) : (0.48 + 0.14 * pulse);
+
+    final pCenter = Paint()
+      ..shader = RadialGradient(
+        center: const Alignment(0, 0.7),
+        radius: 0.75,
+        colors: [
+          Color.fromRGBO(79, 156, 255, 0.45 * intensity),
+          Color.fromRGBO(123, 224, 255, 0.20 * intensity),
+          Colors.transparent,
+        ],
+      ).createShader(Rect.fromLTWH(w * 0.1, 0, w * 0.8, h));
+
+    final pLeft = Paint()
+      ..shader = RadialGradient(
+        center: const Alignment(-0.5, 0.75),
+        radius: 0.65,
+        colors: [
+          Color.fromRGBO(110, 100, 255, 0.30 * intensity),
+          Colors.transparent,
+        ],
+      ).createShader(Rect.fromLTWH(0, 0, w * 0.7, h));
+
+    final pRight = Paint()
+      ..shader = RadialGradient(
+        center: const Alignment(0.5, 0.75),
+        radius: 0.65,
+        colors: [
+          Color.fromRGBO(102, 227, 255, 0.30 * intensity),
+          Colors.transparent,
+        ],
+      ).createShader(Rect.fromLTWH(w * 0.3, 0, w * 0.7, h));
+
+    canvas.drawRect(Rect.fromLTWH(0, 0, w, h), pLeft);
+    canvas.drawRect(Rect.fromLTWH(0, 0, w, h), pRight);
+    canvas.drawRect(Rect.fromLTWH(0, 0, w, h), pCenter);
+  }
+
+  @override
+  bool shouldRepaint(covariant _AuraPainter old) => old.pulse != pulse || old.active != active;
 }
 
 class MiniAppWebViewScreen extends StatefulWidget {
