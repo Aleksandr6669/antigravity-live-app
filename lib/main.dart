@@ -182,6 +182,7 @@ class _NativeChatScreenState extends State<NativeChatScreen> with WidgetsBinding
   bool _isSpeaking = false;
   bool _overlayMode = false;
   int _activeRequests = 0;
+  DateTime? _lastBackAt;
 
   String _draftSpeech = '';
   Timer? _silenceTimer;
@@ -818,7 +819,39 @@ class _NativeChatScreenState extends State<NativeChatScreen> with WidgetsBinding
         final start = _messages.length >= 2 ? _messages.length - 2 : 0;
         tail.addAll(_messages.sublist(start));
       }
-      return Scaffold(
+      return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, _) {
+        if (didPop) return;
+        if (_scaffoldKey.currentState?.isDrawerOpen == true) {
+          Navigator.of(context).pop();
+          return;
+        }
+        if (_overlayMode) {
+          setState(() => _overlayMode = false);
+          _tvChannel.invokeMethod('minimize');
+          return;
+        }
+        if (_procDockOpen) {
+          setState(() => _procDockOpen = false);
+          return;
+        }
+        final now = DateTime.now();
+        if (_lastBackAt == null || now.difference(_lastBackAt!).inSeconds >= 2) {
+          _lastBackAt = now;
+          ScaffoldMessenger.of(context).clearSnackBars();
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text('Нажмите «Назад» ещё раз для выхода'),
+              duration: Duration(seconds: 2),
+              behavior: SnackBarBehavior.floating,
+            ),
+          );
+          return;
+        }
+        _tvChannel.invokeMethod('exit');
+      },
+      child: Scaffold(
         key: _scaffoldKey,
         backgroundColor: Colors.transparent,
         body: Stack(
@@ -871,7 +904,39 @@ class _NativeChatScreenState extends State<NativeChatScreen> with WidgetsBinding
       );
     }
 
-    return Scaffold(
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, _) {
+        if (didPop) return;
+        if (_scaffoldKey.currentState?.isDrawerOpen == true) {
+          Navigator.of(context).pop();
+          return;
+        }
+        if (_overlayMode) {
+          setState(() => _overlayMode = false);
+          _tvChannel.invokeMethod('minimize');
+          return;
+        }
+        if (_procDockOpen) {
+          setState(() => _procDockOpen = false);
+          return;
+        }
+        final now = DateTime.now();
+        if (_lastBackAt == null || now.difference(_lastBackAt!).inSeconds >= 2) {
+          _lastBackAt = now;
+          ScaffoldMessenger.of(context).clearSnackBars();
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text('Нажмите «Назад» ещё раз для выхода'),
+              duration: Duration(seconds: 2),
+              behavior: SnackBarBehavior.floating,
+            ),
+          );
+          return;
+        }
+        _tvChannel.invokeMethod('exit');
+      },
+      child: Scaffold(
       key: _scaffoldKey,
       backgroundColor: Colors.black,
       drawer: _buildDrawer(),
@@ -925,6 +990,7 @@ class _NativeChatScreenState extends State<NativeChatScreen> with WidgetsBinding
           ),
         ],
       ),
+    ),
     );
   }
 
@@ -1437,7 +1503,39 @@ class _MiniAppWebViewScreenState extends State<MiniAppWebViewScreen> {
         final start = _messages.length >= 2 ? _messages.length - 2 : 0;
         tail.addAll(_messages.sublist(start));
       }
-      return Scaffold(
+      return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, _) {
+        if (didPop) return;
+        if (_scaffoldKey.currentState?.isDrawerOpen == true) {
+          Navigator.of(context).pop();
+          return;
+        }
+        if (_overlayMode) {
+          setState(() => _overlayMode = false);
+          _tvChannel.invokeMethod('minimize');
+          return;
+        }
+        if (_procDockOpen) {
+          setState(() => _procDockOpen = false);
+          return;
+        }
+        final now = DateTime.now();
+        if (_lastBackAt == null || now.difference(_lastBackAt!).inSeconds >= 2) {
+          _lastBackAt = now;
+          ScaffoldMessenger.of(context).clearSnackBars();
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text('Нажмите «Назад» ещё раз для выхода'),
+              duration: Duration(seconds: 2),
+              behavior: SnackBarBehavior.floating,
+            ),
+          );
+          return;
+        }
+        _tvChannel.invokeMethod('exit');
+      },
+      child: Scaffold(
         key: _scaffoldKey,
         backgroundColor: Colors.transparent,
         body: Stack(
@@ -1490,7 +1588,39 @@ class _MiniAppWebViewScreenState extends State<MiniAppWebViewScreen> {
       );
     }
 
-    return Scaffold(
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, _) {
+        if (didPop) return;
+        if (_scaffoldKey.currentState?.isDrawerOpen == true) {
+          Navigator.of(context).pop();
+          return;
+        }
+        if (_overlayMode) {
+          setState(() => _overlayMode = false);
+          _tvChannel.invokeMethod('minimize');
+          return;
+        }
+        if (_procDockOpen) {
+          setState(() => _procDockOpen = false);
+          return;
+        }
+        final now = DateTime.now();
+        if (_lastBackAt == null || now.difference(_lastBackAt!).inSeconds >= 2) {
+          _lastBackAt = now;
+          ScaffoldMessenger.of(context).clearSnackBars();
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text('Нажмите «Назад» ещё раз для выхода'),
+              duration: Duration(seconds: 2),
+              behavior: SnackBarBehavior.floating,
+            ),
+          );
+          return;
+        }
+        _tvChannel.invokeMethod('exit');
+      },
+      child: Scaffold(
       backgroundColor: Colors.black,
       appBar: AppBar(
         backgroundColor: const Color(0xFF050608),

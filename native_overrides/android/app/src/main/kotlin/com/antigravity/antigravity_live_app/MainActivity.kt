@@ -46,6 +46,9 @@ class MainActivity : FlutterActivity() {
             if (call.method == "minimize") {
                 moveTaskToBack(true)
                 result.success(null)
+            } else if (call.method == "exit") {
+                finishAndRemoveTask()
+                result.success(null)
             } else {
                 result.notImplemented()
             }
