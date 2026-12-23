@@ -901,6 +901,7 @@ class _NativeChatScreenState extends State<NativeChatScreen> with WidgetsBinding
             ),
           ],
         ),
+      ),
       );
     }
 
@@ -1496,131 +1497,7 @@ class _MiniAppWebViewScreenState extends State<MiniAppWebViewScreen> {
 
   @override
   Widget build(BuildContext context) {
-    if (_overlayMode) {
-      // Compact floating overlay at bottom showing last 2 messages + glowing pill
-      final tail = <ChatMessage>[];
-      if (_messages.isNotEmpty) {
-        final start = _messages.length >= 2 ? _messages.length - 2 : 0;
-        tail.addAll(_messages.sublist(start));
-      }
-      return PopScope(
-      canPop: false,
-      onPopInvokedWithResult: (didPop, _) {
-        if (didPop) return;
-        if (_scaffoldKey.currentState?.isDrawerOpen == true) {
-          Navigator.of(context).pop();
-          return;
-        }
-        if (_overlayMode) {
-          setState(() => _overlayMode = false);
-          _tvChannel.invokeMethod('minimize');
-          return;
-        }
-        if (_procDockOpen) {
-          setState(() => _procDockOpen = false);
-          return;
-        }
-        final now = DateTime.now();
-        if (_lastBackAt == null || now.difference(_lastBackAt!).inSeconds >= 2) {
-          _lastBackAt = now;
-          ScaffoldMessenger.of(context).clearSnackBars();
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(
-              content: Text('Нажмите «Назад» ещё раз для выхода'),
-              duration: Duration(seconds: 2),
-              behavior: SnackBarBehavior.floating,
-            ),
-          );
-          return;
-        }
-        _tvChannel.invokeMethod('exit');
-      },
-      child: Scaffold(
-        key: _scaffoldKey,
-        backgroundColor: Colors.transparent,
-        body: Stack(
-          children: [
-            Positioned.fill(
-              child: GestureDetector(
-                onTap: () {
-                  setState(() => _overlayMode = false);
-                  _tvChannel.invokeMethod('minimize');
-                },
-                child: Container(color: const Color(0x66000000)),
-              ),
-            ),
-            Positioned(
-              left: 0,
-              right: 0,
-              bottom: 0,
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  if (tail.isNotEmpty || _draftSpeech.isNotEmpty)
-                    Container(
-                      constraints: const BoxConstraints(maxWidth: 640, maxHeight: 320),
-                      margin: const EdgeInsets.symmetric(horizontal: 18, vertical: 6),
-                      padding: const EdgeInsets.fromLTRB(14, 12, 14, 8),
-                      decoration: BoxDecoration(
-                        color: const Color(0xEB0A0B0F),
-                        borderRadius: BorderRadius.circular(22),
-                        border: Border.all(color: const Color(0x287BE0FF)),
-                      ),
-                      child: SingleChildScrollView(
-                        reverse: true,
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            for (final m in tail)
-                              m.role == 'user' ? _buildUserBubble(m) : _buildAssistantBubble(m),
-                            if (_draftSpeech.isNotEmpty)
-                              _buildUserBubble(ChatMessage(role: 'user', text: _draftSpeech), isDraft: true),
-                          ],
-                        ),
-                      ),
-                    ),
-                  _buildBottomDock(statusLabel),
-                ],
-              ),
-            ),
-          ],
-        ),
-      );
-    }
-
-    return PopScope(
-      canPop: false,
-      onPopInvokedWithResult: (didPop, _) {
-        if (didPop) return;
-        if (_scaffoldKey.currentState?.isDrawerOpen == true) {
-          Navigator.of(context).pop();
-          return;
-        }
-        if (_overlayMode) {
-          setState(() => _overlayMode = false);
-          _tvChannel.invokeMethod('minimize');
-          return;
-        }
-        if (_procDockOpen) {
-          setState(() => _procDockOpen = false);
-          return;
-        }
-        final now = DateTime.now();
-        if (_lastBackAt == null || now.difference(_lastBackAt!).inSeconds >= 2) {
-          _lastBackAt = now;
-          ScaffoldMessenger.of(context).clearSnackBars();
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(
-              content: Text('Нажмите «Назад» ещё раз для выхода'),
-              duration: Duration(seconds: 2),
-              behavior: SnackBarBehavior.floating,
-            ),
-          );
-          return;
-        }
-        _tvChannel.invokeMethod('exit');
-      },
-      child: Scaffold(
+    return Scaffold(
       backgroundColor: Colors.black,
       appBar: AppBar(
         backgroundColor: const Color(0xFF050608),

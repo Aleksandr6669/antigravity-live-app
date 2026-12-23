@@ -52,11 +52,14 @@ jobs:
       - name: Generate iOS project, add Voice permissions, and build unsigned IPA
         run: |
           flutter create --org com.antigravity --project-name antigravity_live_app --platforms=ios .
+          sed -i '' 's/IPHONEOS_DEPLOYMENT_TARGET = 12.0;/IPHONEOS_DEPLOYMENT_TARGET = 13.0;/g' ios/Runner.xcodeproj/project.pbxproj
           /usr/libexec/PlistBuddy -c "Add :NSMicrophoneUsageDescription string 'Antigravity Live uses the microphone for voice chat.'" ios/Runner/Info.plist || \
             /usr/libexec/PlistBuddy -c "Set :NSMicrophoneUsageDescription 'Antigravity Live uses the microphone for voice chat.'" ios/Runner/Info.plist
           /usr/libexec/PlistBuddy -c "Add :NSSpeechRecognitionUsageDescription string 'Antigravity Live uses speech recognition for voice commands.'" ios/Runner/Info.plist || \
             /usr/libexec/PlistBuddy -c "Set :NSSpeechRecognitionUsageDescription 'Antigravity Live uses speech recognition for voice commands.'" ios/Runner/Info.plist
           flutter pub get
+          sed -i '' "s/# platform :ios, '12.0'/platform :ios, '13.0'/g" ios/Podfile || true
+          sed -i '' "s/platform :ios, '12.0'/platform :ios, '13.0'/g" ios/Podfile || true
           flutter build ios --release --no-codesign
           mkdir -p Payload
           cp -r build/ios/iphoneos/Runner.app Payload/
